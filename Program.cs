@@ -58,29 +58,30 @@ builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
-// Background job
-BestYieldHelper.StartAutoRefresh();
-
-// Enable CORS
-app.UseCors("AllowAll");
-
-// Swagger only for Dev
 var isRunningInDocker =
     Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true";
 
-// Swagger chỉ chạy khi KHÔNG ở trong Docker
 if (!isRunningInDocker)
 {
+    BestYieldHelper.StartAutoRefresh();
+}
+// Enable CORS
+app.UseCors("AllowAll");
+
+// Swagger chỉ chạy khi KHÔNG ở trong Docker
+if (app.Environment.IsDevelopment() &&
+    Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") != "true")
+{
     app.UseSwagger();
-    app.UseSwaggerUI(c =>
-    {
-        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Noodle API v1");
-        c.RoutePrefix = "swagger";
-    });
+    app.UseSwaggerUI();
+}
+
+if (!isRunningInDocker)
+{
+    app.UseHttpsRedirection();
 }
 
 // Basic middleware
-app.UseHttpsRedirection();
 app.UseAuthorization();
 app.MapControllers();
 

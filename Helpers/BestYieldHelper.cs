@@ -12,7 +12,10 @@ namespace Noodle.Api.Helpers
     /// </summary>
     public static class BestYieldHelper
     {
-        private static readonly HttpClient _httpClient = new();
+        private static readonly HttpClient _httpClient = new()
+        {
+            Timeout = TimeSpan.FromSeconds(10)
+        };
         private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(5);
 
         // Cache lưu map symbol -> yield info
@@ -84,7 +87,7 @@ namespace Noodle.Api.Helpers
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[BestYieldHelper] Refresh failed: {ex.Message}");
+                Console.WriteLine($"[BestYieldHelper] Refresh failed: {ex}");
             }
         }
 
