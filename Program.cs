@@ -7,6 +7,12 @@ using Noodle.Api.Helpers;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// builder.WebHost.ConfigureKestrel(options =>
+// {
+//     options.ListenAnyIP(5130); // HTTP
+//     options.ListenAnyIP(7170, listenOptions => listenOptions.UseHttps()); // HTTPS
+// });
+
 // 1️⃣ Load configurations đầy đủ (json + env variables)
 builder.Configuration
     .SetBasePath(Directory.GetCurrentDirectory())
@@ -76,10 +82,10 @@ if (app.Environment.IsDevelopment() &&
     app.UseSwaggerUI();
 }
 
-if (!isRunningInDocker)
-{
-    app.UseHttpsRedirection();
-}
+// if (!isRunningInDocker)
+// {
+//     app.UseHttpsRedirection();
+// }
 
 // Basic middleware
 app.UseAuthorization();

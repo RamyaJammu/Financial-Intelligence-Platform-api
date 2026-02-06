@@ -39,55 +39,72 @@ namespace Noodle.Api.Helpers
         /// </summary>
         public static async Task RefreshAsync()
         {
-            try
+            int retryCount = 3;
+            for (int i = 0; i < retryCount; i++)
             {
-                var res = await _httpClient.GetAsync("https://yields.llama.fi/pools");
-                res.EnsureSuccessStatusCode();
-
-                var json = await res.Content.ReadAsStringAsync();
-                using var doc = JsonDocument.Parse(json);
-
-                if (!doc.RootElement.TryGetProperty("data", out var dataElement))
+                try
                 {
-                    Console.WriteLine("[BestYieldHelper] API response invalid, missing 'data'.");
-                    return;
-                }
+                    var res = await _httpClient.GetAsync("https://yields.llama.fi/pools");
+                    res.EnsureSuccessStatusCode();
 
-                var map = new Dictionary<string, BestYieldItem>(StringComparer.OrdinalIgnoreCase);
+                    var json = await res.Content.ReadAsStringAsync();
+                    using var doc = JsonDocument.Parse(json);
 
-                foreach (var p in dataElement.EnumerateArray())
-                {
-                    var symbol = p.GetPropertyOrDefault("symbol")?.ToUpper() ?? "";
-                    if (string.IsNullOrEmpty(symbol)) continue;
-
-                    var apy = p.GetPropertyOrDefault("apy").ToDouble() ?? 0;
-                    var tvlUsd = p.GetPropertyOrDefault("tvlUsd").ToDouble() ?? 0;
-                    var project = p.GetPropertyOrDefault("project");
-                    var chain = p.GetPropertyOrDefault("chain");
-                    var pool = p.GetPropertyOrDefault("pool");
-
-                    // Nếu symbol chưa có hoặc APY mới cao hơn, update
-                    if (!map.ContainsKey(symbol) || apy > map[symbol].Apy)
+                    if (!doc.RootElement.TryGetProperty("data", out var dataElement))
                     {
-                        map[symbol] = new BestYieldItem
-                        {
-                            Apy = apy,
-                            TvlUsd = tvlUsd,
-                            Project = project,
-                            Chain = chain,
-                            Pool = pool
-                        };
+                        Console.WriteLine("[BestYieldHelper] API response invalid, missing 'data'.");
+                        return;
                     }
+
+                    var map = new Dictionary<string, BestYieldItem>(StringComparer.OrdinalIgnoreCase);
+
+                    foreach (var p in dataElement.EnumerateArray())
+                    {
+                        try
+                        {
+                            var symbol = p.GetPropertyOrDefault("symbol")?.ToUpper();
+                            if (string.IsNullOrEmpty(symbol))
+                            {
+                                Console.WriteLine("[BestYieldHelper] Skipping entry with missing 'symbol'.");
+                                continue;
+                            }
+
+                            var apy = p.GetPropertyOrDefault("apy").ToDouble() ?? 0;
+                            var tvlUsd = p.GetPropertyOrDefault("tvlUsd").ToDouble() ?? 0;
+                            var project = p.GetPropertyOrDefault("project");
+                            var chain = p.GetPropertyOrDefault("chain");
+                            var pool = p.GetPropertyOrDefault("pool");
+
+                            if (!map.ContainsKey(symbol) || apy > map[symbol].Apy)
+                            {
+                                map[symbol] = new BestYieldItem
+                                {
+                                    Apy = apy,
+                                    TvlUsd = tvlUsd,
+                                    Project = project,
+                                    Chain = chain,
+                                    Pool = pool
+                                };
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"[BestYieldHelper] Skipping invalid entry: {ex.Message}");
+                        }
+                    }
+
+                    BestYieldMap = map;
+                    _lastRefreshed = DateTime.UtcNow;
+
+                    Console.WriteLine($"[BestYieldHelper] Refreshed at {_lastRefreshed:O} ({map.Count} entries)");
+                    return; // Thành công, thoát khỏi vòng lặp
                 }
-
-                BestYieldMap = map;
-                _lastRefreshed = DateTime.UtcNow;
-
-                Console.WriteLine($"[BestYieldHelper] Refreshed at {_lastRefreshed:O} ({map.Count} entries)");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[BestYieldHelper] Refresh failed: {ex}");
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[BestYieldHelper] Refresh attempt {i + 1} failed: {ex.Message}");
+                    if (i == retryCount - 1) throw; // Nếu hết retry, ném lỗi
+                    await Task.Delay(2000); // Chờ 2 giây trước khi thử lại
+                }
             }
         }
 
@@ -99,11 +116,18 @@ namespace Noodle.Api.Helpers
         {
             _ = Task.Run(async () =>
             {
-                await RefreshAsync(); // Refresh lần đầu
                 while (true)
                 {
-                    await Task.Delay(RefreshInterval);
-                    await RefreshAsync();
+                    try
+                    {
+                        await RefreshAsync();
+                        await Task.Delay(RefreshInterval);
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[BestYieldHelper] Auto-refresh failed: {ex.Message}");
+                        await Task.Delay(RefreshInterval); // Chờ trước khi thử lại
+                    }
                 }
             });
         }

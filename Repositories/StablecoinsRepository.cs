@@ -367,7 +367,7 @@ namespace Noodle.Api.Repositories
 
 			double pastUsers = totalActiveUsers7d - increasedUsers7d;
 			double growth7dPercent = pastUsers > 0
-					? Math.Round((increasedUsers7d / pastUsers) * 100, 2)
+					? Math.Round(increasedUsers7d / pastUsers * 100, 2)
 					: 0;
 
 			return (totalActiveUsers7d, increasedUsers7d, growth7dPercent);
@@ -377,6 +377,11 @@ namespace Noodle.Api.Repositories
 		{
 			var excludedSymbols = StablecoinConstants.ExcludedSymbols;
 			var forceInclude = StablecoinConstants.ForceInclude;
+
+			if ((DateTime.UtcNow - BestYieldHelper.LastUpdated) > TimeSpan.FromMinutes(5))
+			{
+				await BestYieldHelper.RefreshAsync();
+			}
 
 			// ---- 2 collections ----
 			var db = _collection.Database;
@@ -543,7 +548,7 @@ namespace Noodle.Api.Repositories
 					if (extra == null) byBase.TryGetValue(baseCur, out extra);
 					extra ??= new Dictionary<string, object>();
 
-					var best = BestYieldHelper.GetBestYield(baseCur);
+					BestYieldHelper.BestYieldMap.TryGetValue(baseCur, out var bestYield);
 
 					double price = ToDouble(market.GetValueOrDefault("close"));
 					double maxSupply = ToDouble(info.GetValueOrDefault("max_supply"));
@@ -574,13 +579,13 @@ namespace Noodle.Api.Repositories
 						TotalSupply = ToDouble(info.GetValueOrDefault("total_supply")),
 						MaxSupply = ToDouble(info.GetValueOrDefault("max_supply")),
 						Fdv = fdv,
-						BestYield = best != null ? new BestYieldData
+						BestYield = bestYield != null ? new BestYieldData
 						{
-							Apy = best.Apy,
-							TvlUsd = best.TvlUsd,
-							Project = best.Project,
-							Chain = best.Chain,
-							Pool = best.Pool
+							Apy = bestYield.Apy,
+							TvlUsd = bestYield.TvlUsd,
+							Project = bestYield.Project,
+							Chain = bestYield.Chain,
+							Pool = bestYield.Pool
 						} : null
 					};
 
