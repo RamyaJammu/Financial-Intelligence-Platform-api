@@ -15,8 +15,8 @@ services:
       # Or create a .env file with these values
       - DatabaseSettings__ConnectionString: mongodb://noodles-mongo:27017/noodles
       - DatabaseSettings__DatabaseName: noodles
-      - Cors__AllowedOrigins__0: ${CORS_ORIGIN_1:-http://localhost:3000}
-      - Cors__AllowedOrigins__1: ${CORS_ORIGIN_2:-http://localhost:3001}
+      - Cors__AllowedOrigins__0=${CORS_ORIGIN_1:-http://localhost:3000}
+      - Cors__AllowedOrigins__1=${CORS_ORIGIN_2:-http://localhost:3001}
     restart: unless-stopped
     networks:
       - noodle-network
