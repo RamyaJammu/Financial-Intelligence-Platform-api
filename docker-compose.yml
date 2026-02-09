@@ -10,13 +10,13 @@ services:
     ports:
       - "5130:5130"
     environment:
-      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_ENVIRONMENT: Development
       # Override these with your actual MongoDB connection details
       # Or create a .env file with these values
-      - DatabaseSettings__ConnectionString=${MONGO_CONNECTION_STRING:-mongodb://data_warehouse_user:3r7od24m5Wx426edHghpB0gNB@207.148.122.148:27017/?authSource=BitCountry-Warehouse}
-      - DatabaseSettings__DatabaseName=${MONGO_DATABASE_NAME:-BitCountry-Warehouse}
-      - Cors__AllowedOrigins__0=${CORS_ORIGIN_1:-http://localhost:3000}
-      - Cors__AllowedOrigins__1=${CORS_ORIGIN_2:-http://localhost:3001}
+      - DatabaseSettings__ConnectionString: mongodb://noodles-mongo:27017/noodles
+      - DatabaseSettings__DatabaseName: noodles
+      - Cors__AllowedOrigins__0: ${CORS_ORIGIN_1:-http://localhost:3000}
+      - Cors__AllowedOrigins__1: ${CORS_ORIGIN_2:-http://localhost:3001}
     restart: unless-stopped
     networks:
       - noodle-network
@@ -30,29 +30,3 @@ services:
 networks:
   noodle-network:
     driver: bridge
-
-# Optional: Add a local MongoDB for development
-# Uncomment the section below if you want to run MongoDB locally
-
-# services:
-#   mongodb:
-#     image: mongo:7.0
-#     container_name: noodle-mongodb
-#     ports:
-#       - "27017:27017"
-#     environment:
-#       - MONGO_INITDB_ROOT_USERNAME=admin
-#       - MONGO_INITDB_ROOT_PASSWORD=changeme
-#       - MONGO_INITDB_DATABASE=BitCountry-Warehouse
-#     volumes:
-#       - mongodb_data:/data/db
-#     networks:
-#       - noodle-network
-#     restart: unless-stopped
-#
-#   # Update noodle-api connection string to use local MongoDB:
-#   # DatabaseSettings__ConnectionString=mongodb://admin:changeme@mongodb:27017/BitCountry-Warehouse?authSource=admin
-#
-# volumes:
-#   mongodb_data:
-

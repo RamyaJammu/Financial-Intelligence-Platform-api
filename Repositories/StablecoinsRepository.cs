@@ -33,8 +33,15 @@ namespace Noodle.Api.Repositories
 		public async Task<List<TopGrowthStablecoin>> FindTopStablecoinsByMentionGrowthAsync()
 		{
 			// ========== excludedSymbols ==========
-			var excludedSymbols = StablecoinConstants.ExcludedSymbols;
-			var forceInclude = StablecoinConstants.ForceInclude;
+			var excludedSymbols = (StablecoinConstants.ExcludedSymbols ?? Array.Empty<string>())
+				.Where(s => !string.IsNullOrEmpty(s))
+				.ToArray();
+
+			var forceInclude = (StablecoinConstants.ForceInclude
+				?? Array.Empty<(string base_currency, string base_currency_desc)>())
+				.Where(f => !string.IsNullOrEmpty(f.base_currency)
+						&& !string.IsNullOrEmpty(f.base_currency_desc))
+				.ToArray();
 
 			// ========== Build orConds ==========
 			var orConds = new List<FilterDefinition<dynamic>>
@@ -42,7 +49,7 @@ namespace Noodle.Api.Repositories
 								Builders<dynamic>.Filter.In("info.crypto_common_categories_tr", new[] { "Stablecoins" })
 						};
 
-			foreach (var f in forceInclude)
+			foreach (var f in forceInclude.Where(f => f.base_currency != null && f.base_currency_desc != null))
 			{
 				var andCond = Builders<dynamic>.Filter.And(
 						Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
@@ -167,15 +174,22 @@ namespace Noodle.Api.Repositories
 
 		public async Task<List<MostTalkedStablecoin>> FindTopStablecoinsByMentionsAsync()
 		{
-			var excludedSymbols = StablecoinConstants.ExcludedSymbols;
-			var forceInclude = StablecoinConstants.ForceInclude;
+			var excludedSymbols = (StablecoinConstants.ExcludedSymbols ?? Array.Empty<string>())
+				.Where(s => !string.IsNullOrEmpty(s))
+				.ToArray();
+
+			var forceInclude = (StablecoinConstants.ForceInclude
+				?? Array.Empty<(string base_currency, string base_currency_desc)>())
+				.Where(f => !string.IsNullOrEmpty(f.base_currency)
+						&& !string.IsNullOrEmpty(f.base_currency_desc))
+				.ToArray();
 
 			var orConds = new List<FilterDefinition<dynamic>>
 		{
 				Builders<dynamic>.Filter.In("info.crypto_common_categories_tr", new[] { "Stablecoins" })
 		};
 
-			foreach (var f in forceInclude)
+			foreach (var f in forceInclude.Where(f => f.base_currency != null && f.base_currency_desc != null))
 			{
 				var andCond = Builders<dynamic>.Filter.And(
 						Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
@@ -251,61 +265,106 @@ namespace Noodle.Api.Repositories
 
 		public async Task<(int total, int newCount7d, double growth7dPercent)> GetStablecoinCountAndGrowthAsync()
 		{
-			var excludedSymbols = StablecoinConstants.ExcludedSymbols;
-			var forceInclude = StablecoinConstants.ForceInclude;
+			var excludedSymbols = (StablecoinConstants.ExcludedSymbols ?? Array.Empty<string>())
+				.Where(s => !string.IsNullOrEmpty(s))
+				.ToArray();
+
+			var forceInclude = (StablecoinConstants.ForceInclude
+				?? Array.Empty<(string base_currency, string base_currency_desc)>())
+				.Where(f => !string.IsNullOrEmpty(f.base_currency)
+						&& !string.IsNullOrEmpty(f.base_currency_desc))
+				.ToArray();
 
 			var tokenCol = _collection.Database.GetCollection<dynamic>("v2-token");
 			var overviewCol = _collection.Database.GetCollection<dynamic>("v2-token-overview");
 
 			var now = DateTime.UtcNow;
-			var sevenDaysAgo = now.AddDays(-7); // ✅ đúng 7 ngày (Elysia dùng nhầm 30 ngày)
+			var sevenDaysAgo = now.AddDays(-7);
 
-			// ---- Filter ----
-			var orConds = new List<FilterDefinition<dynamic>>
-		{
-				Builders<dynamic>.Filter.In("info.crypto_common_categories_tr", new[] { "Stablecoins" })
-		};
+			var orConds = new List<FilterDefinition<dynamic>>();
+
+			var stablecoinCategoryFilter =
+				Builders<dynamic>.Filter.And(
+					Builders<dynamic>.Filter.Exists("info", true),
+					Builders<dynamic>.Filter.Exists("info.crypto_common_categories_tr", true),
+					Builders<dynamic>.Filter.In("info.crypto_common_categories_tr", new[] { "Stablecoins" })
+				);
+
+			orConds.Add(stablecoinCategoryFilter);
 
 			foreach (var f in forceInclude)
 			{
 				var andCond = Builders<dynamic>.Filter.And(
-						Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
-						Builders<dynamic>.Filter.Eq("info.base_currency_desc", f.base_currency_desc)
+					Builders<dynamic>.Filter.Exists("info", true),
+					Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
+					Builders<dynamic>.Filter.Eq("info.base_currency_desc", f.base_currency_desc)
 				);
+
 				orConds.Add(andCond);
 			}
 
-			var baseFilter = Builders<dynamic>.Filter.And(
-					Builders<dynamic>.Filter.Or(orConds),
-					Builders<dynamic>.Filter.Nin("symbol", excludedSymbols)
-			);
+			var categoryFilter =
+				orConds.Count > 0
+					? Builders<dynamic>.Filter.Or(orConds)
+					: Builders<dynamic>.Filter.Empty;
 
-			// ---- 1. Tổng số stablecoin ----
+			var baseFilter =
+				Builders<dynamic>.Filter.And(
+					Builders<dynamic>.Filter.Exists("symbol", true),
+					Builders<dynamic>.Filter.Ne("symbol", BsonNull.Value),
+					categoryFilter,
+					Builders<dynamic>.Filter.Nin("symbol", excludedSymbols)
+				);
+
 			var total = (int)await overviewCol.CountDocumentsAsync(baseFilter);
 
-			// ---- 2. Các symbol cập nhật trong 7 ngày ----
-			var filterRecent = Builders<dynamic>.Filter.Gte("updatedAt", sevenDaysAgo);
-			var recentUpdatedSymbols = await tokenCol.DistinctAsync<string>("symbol", filterRecent);
-			var recentList = recentUpdatedSymbols.ToList();
+			var filterRecent =
+				Builders<dynamic>.Filter.And(
+					Builders<dynamic>.Filter.Exists("symbol", true),
+					Builders<dynamic>.Filter.Ne("symbol", BsonNull.Value),
+					Builders<dynamic>.Filter.Exists("updatedAt", true),
+					Builders<dynamic>.Filter.Gte("updatedAt", sevenDaysAgo)
+				);
 
-			// ---- 3. Đếm stablecoin mới ----
-			var inRecent = Builders<dynamic>.Filter.In("symbol", recentList);
-			var newCount7d = (int)await overviewCol.CountDocumentsAsync(
+			var cursor = await tokenCol.DistinctAsync<string>("symbol", filterRecent);
+
+			var recentList = cursor
+				.ToList()
+				.Where(s => !string.IsNullOrEmpty(s))
+				.Distinct()
+				.ToList();
+
+			if (recentList.Count == 0)
+				return (total, 0, 0);
+
+			var inRecent =
+				Builders<dynamic>.Filter.In("symbol", recentList);
+
+			var newCount7d =
+				(int)await overviewCol.CountDocumentsAsync(
 					Builders<dynamic>.Filter.And(baseFilter, inRecent)
-			);
+				);
 
 			var count7dAgo = total - newCount7d;
-			double growth7dPercent = count7dAgo > 0
-					? Math.Round((double)newCount7d / count7dAgo * 100, 2)
-					: 100;
+
+			double growth7dPercent =
+				count7dAgo > 0
+				? Math.Round((double)newCount7d / count7dAgo * 100, 2)
+				: 100;
 
 			return (total, newCount7d, growth7dPercent);
 		}
 
 		public async Task<(double total, double last7days, double percent)> CountAndRecentUsersStablecoinsAsync()
 		{
-			var excludedSymbols = StablecoinConstants.ExcludedSymbols;
-			var forceInclude = StablecoinConstants.ForceInclude;
+			var excludedSymbols = (StablecoinConstants.ExcludedSymbols ?? Array.Empty<string>())
+				.Where(s => !string.IsNullOrEmpty(s))
+				.ToArray();
+			var forceInclude = (StablecoinConstants.ForceInclude
+				?? Array.Empty<(string base_currency, string base_currency_desc)>())
+				.Where(f => !string.IsNullOrEmpty(f.base_currency)
+						&& !string.IsNullOrEmpty(f.base_currency_desc))
+				.ToArray();
 
 			var overviewCol = _collection.Database.GetCollection<dynamic>("v2-token-overview");
 
@@ -315,7 +374,7 @@ namespace Noodle.Api.Repositories
 				Builders<dynamic>.Filter.In("info.crypto_common_categories_tr", new[] { "Stablecoins" })
 		};
 
-			foreach (var f in forceInclude)
+			foreach (var f in forceInclude.Where(f => f.base_currency != null && f.base_currency_desc != null))
 			{
 				var andCond = Builders<dynamic>.Filter.And(
 						Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
@@ -375,8 +434,15 @@ namespace Noodle.Api.Repositories
 
 		public async Task<(List<StablecoinItem> Rows, int Total)> FindStablecoinsAsync(string? q, int skip, int limit, string? sortBy = null, string? sortDir = null)
 		{
-			var excludedSymbols = StablecoinConstants.ExcludedSymbols;
-			var forceInclude = StablecoinConstants.ForceInclude;
+			var excludedSymbols = (StablecoinConstants.ExcludedSymbols ?? Array.Empty<string>())
+				.Where(s => !string.IsNullOrEmpty(s))
+				.ToArray();
+
+			var forceInclude = (StablecoinConstants.ForceInclude
+				?? Array.Empty<(string base_currency, string base_currency_desc)>())
+				.Where(f => !string.IsNullOrEmpty(f.base_currency)
+						&& !string.IsNullOrEmpty(f.base_currency_desc))
+				.ToArray();
 
 			if ((DateTime.UtcNow - BestYieldHelper.LastUpdated) > TimeSpan.FromMinutes(5))
 			{
@@ -394,7 +460,7 @@ namespace Noodle.Api.Repositories
 				Builders<dynamic>.Filter.In("info.crypto_common_categories_tr", new[] { "Stablecoins" })
 		};
 
-			foreach (var f in forceInclude)
+			foreach (var f in forceInclude.Where(f => f.base_currency != null && f.base_currency_desc != null))
 			{
 				var andCond = Builders<dynamic>.Filter.And(
 						Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
@@ -605,8 +671,15 @@ namespace Noodle.Api.Repositories
 
 		public async Task<long> GetTotalCountAsync()
 		{
-			var excludedSymbols = StablecoinConstants.ExcludedSymbols;
-			var forceInclude = StablecoinConstants.ForceInclude;
+			var excludedSymbols = (StablecoinConstants.ExcludedSymbols ?? Array.Empty<string>())
+				.Where(s => !string.IsNullOrEmpty(s))
+				.ToArray();
+
+			var forceInclude = (StablecoinConstants.ForceInclude
+				?? Array.Empty<(string base_currency, string base_currency_desc)>())
+				.Where(f => !string.IsNullOrEmpty(f.base_currency)
+						&& !string.IsNullOrEmpty(f.base_currency_desc))
+				.ToArray();
 
 			// ---- Các điều kiện Stablecoin (giống FindStablecoinsAsync) ----
 
@@ -617,7 +690,7 @@ namespace Noodle.Api.Repositories
 	};
 
 			// Thêm danh sách force include
-			foreach (var f in forceInclude)
+			foreach (var f in forceInclude.Where(f => f.base_currency != null && f.base_currency_desc != null))
 			{
 				var andCond = Builders<dynamic>.Filter.And(
 					Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
