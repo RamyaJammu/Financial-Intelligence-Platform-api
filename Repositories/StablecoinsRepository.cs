@@ -45,25 +45,73 @@ namespace Noodle.Api.Repositories
 
 			// ========== Build orConds ==========
 			var orConds = new List<FilterDefinition<dynamic>>
-						{
-								Builders<dynamic>.Filter.In("info.crypto_common_categories_tr", new[] { "Stablecoins" })
-						};
+			{
+				Builders<dynamic>.Filter.And(
+
+					Builders<dynamic>.Filter.Exists("info", true),
+					Builders<dynamic>.Filter.Ne("info", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Exists("info.crypto_common_categories_tr", true),
+					Builders<dynamic>.Filter.Ne("info.crypto_common_categories_tr", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Type(
+						"info.crypto_common_categories_tr",
+						BsonType.Array
+					),
+
+					Builders<dynamic>.Filter.AnyEq(
+						"info.crypto_common_categories_tr",
+						"Stablecoins"
+					)
+				)
+			};
 
 			foreach (var f in forceInclude.Where(f => f.base_currency != null && f.base_currency_desc != null))
 			{
 				var andCond = Builders<dynamic>.Filter.And(
-						Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
-						Builders<dynamic>.Filter.Eq("info.base_currency_desc", f.base_currency_desc)
+					Builders<dynamic>.Filter.Exists("info", true),
+					Builders<dynamic>.Filter.Ne("info", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Exists("info.base_currency", true),
+					Builders<dynamic>.Filter.Ne("info.base_currency", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Exists("info.base_currency_desc", true),
+					Builders<dynamic>.Filter.Ne("info.base_currency_desc", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
+					Builders<dynamic>.Filter.Eq("info.base_currency_desc", f.base_currency_desc)
 				);
 				orConds.Add(andCond);
 			}
 
 			// ========== Build baseFilter ==========
 			var baseFilter = Builders<dynamic>.Filter.And(
-					Builders<dynamic>.Filter.Or(orConds),
-					Builders<dynamic>.Filter.Nin("symbol", excludedSymbols),
-					Builders<dynamic>.Filter.Gt("market.open", 0),
-					Builders<dynamic>.Filter.Gt("market.close", 0)
+
+				Builders<dynamic>.Filter.Exists("symbol", true),
+				Builders<dynamic>.Filter.Ne("symbol", BsonNull.Value),
+
+				orConds.Count > 0
+					? Builders<dynamic>.Filter.Or(orConds)
+					: Builders<dynamic>.Filter.Empty,
+
+				excludedSymbols.Length > 0
+					? Builders<dynamic>.Filter.Nin("symbol", excludedSymbols)
+					: Builders<dynamic>.Filter.Empty,
+
+				Builders<dynamic>.Filter.Exists("market", true),
+				Builders<dynamic>.Filter.Ne("market", BsonNull.Value),
+
+				Builders<dynamic>.Filter.Exists("market.open", true),
+				Builders<dynamic>.Filter.Ne("market.open", BsonNull.Value),
+
+				Builders<dynamic>.Filter.Exists("market.close", true),
+				Builders<dynamic>.Filter.Ne("market.close", BsonNull.Value),
+
+				Builders<dynamic>.Filter.Type("market.open", BsonType.Double),
+				Builders<dynamic>.Filter.Type("market.close", BsonType.Double),
+
+				Builders<dynamic>.Filter.Gt("market.open", 0),
+				Builders<dynamic>.Filter.Gt("market.close", 0)
 			);
 
 			// ========== Projection ==========
@@ -82,7 +130,7 @@ namespace Noodle.Api.Repositories
 					.Include("mentioned_x_tweets_7d");
 
 			var docs = await _collection
-					.Find(baseFilter)
+					.Find(baseFilter ?? Builders<dynamic>.Filter.Empty)
 					.Project<dynamic>(projection)
 					.ToListAsync();
 
@@ -185,38 +233,73 @@ namespace Noodle.Api.Repositories
 				.ToArray();
 
 			var orConds = new List<FilterDefinition<dynamic>>
-		{
-				Builders<dynamic>.Filter.In("info.crypto_common_categories_tr", new[] { "Stablecoins" })
-		};
+				{
+				Builders<dynamic>.Filter.And(
 
-			foreach (var f in forceInclude.Where(f => f.base_currency != null && f.base_currency_desc != null))
+					Builders<dynamic>.Filter.Exists("info", true),
+					Builders<dynamic>.Filter.Ne("info", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Exists("info.crypto_common_categories_tr", true),
+					Builders<dynamic>.Filter.Ne("info.crypto_common_categories_tr", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Type(
+						"info.crypto_common_categories_tr",
+						BsonType.Array
+					),
+
+					Builders<dynamic>.Filter.AnyEq(
+						"info.crypto_common_categories_tr",
+						"Stablecoins"
+					)
+				)
+			};
+
+			foreach (var f in forceInclude)
 			{
 				var andCond = Builders<dynamic>.Filter.And(
-						Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
-						Builders<dynamic>.Filter.Eq("info.base_currency_desc", f.base_currency_desc)
+
+					Builders<dynamic>.Filter.Exists("info", true),
+					Builders<dynamic>.Filter.Ne("info", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Exists("info.base_currency", true),
+					Builders<dynamic>.Filter.Ne("info.base_currency", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Exists("info.base_currency_desc", true),
+					Builders<dynamic>.Filter.Ne("info.base_currency_desc", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
+					Builders<dynamic>.Filter.Eq("info.base_currency_desc", f.base_currency_desc)
 				);
+
 				orConds.Add(andCond);
 			}
 
 			var baseFilter = Builders<dynamic>.Filter.And(
-					Builders<dynamic>.Filter.Or(orConds),
-					Builders<dynamic>.Filter.Nin("symbol", excludedSymbols)
+
+				Builders<dynamic>.Filter.Exists("symbol", true),
+				Builders<dynamic>.Filter.Ne("symbol", BsonNull.Value),
+
+				Builders<dynamic>.Filter.Or(orConds),
+
+				excludedSymbols.Length > 0
+					? Builders<dynamic>.Filter.Nin("symbol", excludedSymbols)
+					: Builders<dynamic>.Filter.Empty
 			);
 
 			var projection = Builders<dynamic>.Projection
-					.Include("symbol")
-					.Include("crypto_total_rank")
-					.Include("info.base_currency")
-					.Include("info.base_currency_desc")
-					.Include("info.base_currency_logoid")
-					.Include("mentioned_x_tweets");
+				.Include("symbol")
+				.Include("crypto_total_rank")
+				.Include("info.base_currency")
+				.Include("info.base_currency_desc")
+				.Include("info.base_currency_logoid")
+				.Include("mentioned_x_tweets");
 
 			var docs = await _collection
-					.Find(baseFilter)
-					.Project<dynamic>(projection)
-					.Sort(Builders<dynamic>.Sort.Descending("mentioned_x_tweets"))
-					.Limit(5)
-					.ToListAsync();
+				.Find(baseFilter ?? Builders<dynamic>.Filter.Empty)
+				.Project<dynamic>(projection)
+				.Sort(Builders<dynamic>.Sort.Descending("mentioned_x_tweets"))
+				.Limit(5)
+				.ToListAsync();
 
 			var result = new List<MostTalkedStablecoin>();
 
@@ -224,25 +307,40 @@ namespace Noodle.Api.Repositories
 			{
 				try
 				{
-					var root = d as IDictionary<string, object> ?? new Dictionary<string, object>();
+					var root = d as IDictionary<string, object>;
 
-					int rank = 0;
-					if (root.TryGetValue("crypto_total_rank", out var rankObj))
-						rank = Convert.ToInt32(rankObj);
+					if (root == null)
+						continue;
 
-					string symbol = root.TryGetValue("symbol", out var sym) ? sym?.ToString() ?? "" : "";
+					int rank = root.TryGetValue("crypto_total_rank", out var rankObj)
+						? Convert.ToInt32(rankObj ?? 0)
+						: 0;
+
+					string symbol = root.TryGetValue("symbol", out var sym)
+						? sym?.ToString() ?? ""
+						: "";
+
 					string baseCurrency = "", baseCurrencyDesc = "", logoId = "";
 
-					if (root.TryGetValue("info", out var infoObj) && infoObj is IDictionary<string, object> info)
+					if (root.TryGetValue("info", out var infoObj) &&
+						infoObj is IDictionary<string, object> info)
 					{
-						baseCurrency = info.TryGetValue("base_currency", out var bc) ? bc?.ToString() ?? "" : "";
-						baseCurrencyDesc = info.TryGetValue("base_currency_desc", out var bd) ? bd?.ToString() ?? "" : "";
-						logoId = info.TryGetValue("base_currency_logoid", out var lid) ? lid?.ToString() ?? "" : "";
+						baseCurrency = info.TryGetValue("base_currency", out var bc)
+							? bc?.ToString() ?? ""
+							: "";
+
+						baseCurrencyDesc = info.TryGetValue("base_currency_desc", out var bd)
+							? bd?.ToString() ?? ""
+							: "";
+
+						logoId = info.TryGetValue("base_currency_logoid", out var lid)
+							? lid?.ToString() ?? ""
+							: "";
 					}
 
-					double mentions = 0;
-					if (root.TryGetValue("mentioned_x_tweets", out var m))
-						mentions = ToDouble(m);
+					double mentions = root.TryGetValue("mentioned_x_tweets", out var m)
+						? ToDouble(m)
+						: 0;
 
 					result.Add(new MostTalkedStablecoin
 					{
@@ -251,18 +349,18 @@ namespace Noodle.Api.Repositories
 						Description = baseCurrencyDesc,
 						Symbol = symbol,
 						Mentions = mentions,
-						Logo = string.IsNullOrWhiteSpace(logoId) ? "" : $"https://s3-symbol-logo.tradingview.com/{logoId}.svg"
+						Logo = string.IsNullOrWhiteSpace(logoId)
+							? ""
+							: $"https://s3-symbol-logo.tradingview.com/{logoId}.svg"
 					});
 				}
-				catch (Exception ex)
+				catch
 				{
-					Console.WriteLine($"[StablecoinsRepository] Skip invalid doc (mentions): {ex.Message}");
 				}
 			}
 
 			return result;
 		}
-
 		public async Task<(int total, int newCount7d, double growth7dPercent)> GetStablecoinCountAndGrowthAsync()
 		{
 			var excludedSymbols = (StablecoinConstants.ExcludedSymbols ?? Array.Empty<string>())
@@ -286,8 +384,20 @@ namespace Noodle.Api.Repositories
 			var stablecoinCategoryFilter =
 				Builders<dynamic>.Filter.And(
 					Builders<dynamic>.Filter.Exists("info", true),
+					Builders<dynamic>.Filter.Ne("info", BsonNull.Value),
+
 					Builders<dynamic>.Filter.Exists("info.crypto_common_categories_tr", true),
-					Builders<dynamic>.Filter.In("info.crypto_common_categories_tr", new[] { "Stablecoins" })
+					Builders<dynamic>.Filter.Ne("info.crypto_common_categories_tr", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Type(
+						"info.crypto_common_categories_tr",
+						BsonType.Array
+					),
+
+					Builders<dynamic>.Filter.AnyEq(
+						"info.crypto_common_categories_tr",
+						"Stablecoins"
+					)
 				);
 
 			orConds.Add(stablecoinCategoryFilter);
@@ -296,6 +406,14 @@ namespace Noodle.Api.Repositories
 			{
 				var andCond = Builders<dynamic>.Filter.And(
 					Builders<dynamic>.Filter.Exists("info", true),
+					Builders<dynamic>.Filter.Ne("info", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Exists("info.base_currency", true),
+					Builders<dynamic>.Filter.Ne("info.base_currency", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Exists("info.base_currency_desc", true),
+					Builders<dynamic>.Filter.Ne("info.base_currency_desc", BsonNull.Value),
+
 					Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
 					Builders<dynamic>.Filter.Eq("info.base_currency_desc", f.base_currency_desc)
 				);
@@ -313,7 +431,9 @@ namespace Noodle.Api.Repositories
 					Builders<dynamic>.Filter.Exists("symbol", true),
 					Builders<dynamic>.Filter.Ne("symbol", BsonNull.Value),
 					categoryFilter,
-					Builders<dynamic>.Filter.Nin("symbol", excludedSymbols)
+					excludedSymbols.Length > 0
+						? Builders<dynamic>.Filter.Nin("symbol", excludedSymbols)
+						: Builders<dynamic>.Filter.Empty
 				);
 
 			var total = (int)await overviewCol.CountDocumentsAsync(baseFilter);
@@ -326,7 +446,13 @@ namespace Noodle.Api.Repositories
 					Builders<dynamic>.Filter.Gte("updatedAt", sevenDaysAgo)
 				);
 
-			var cursor = await tokenCol.DistinctAsync<string>("symbol", filterRecent);
+			var cursor = await tokenCol.DistinctAsync<string>(
+				"symbol",
+				Builders<dynamic>.Filter.And(
+					filterRecent,
+					Builders<dynamic>.Filter.Type("symbol", BsonType.String)
+				)
+			);
 
 			var recentList = cursor
 				.ToList()
@@ -371,21 +497,41 @@ namespace Noodle.Api.Repositories
 			// ----- 1. Lọc các Stablecoins -----
 			var orConds = new List<FilterDefinition<dynamic>>
 		{
-				Builders<dynamic>.Filter.In("info.crypto_common_categories_tr", new[] { "Stablecoins" })
+				Builders<dynamic>.Filter.AnyEq(
+					"info.crypto_common_categories_tr",
+					"Stablecoins"
+				)
 		};
 
 			foreach (var f in forceInclude.Where(f => f.base_currency != null && f.base_currency_desc != null))
 			{
 				var andCond = Builders<dynamic>.Filter.And(
-						Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
-						Builders<dynamic>.Filter.Eq("info.base_currency_desc", f.base_currency_desc)
+					Builders<dynamic>.Filter.Exists("info", true),
+					Builders<dynamic>.Filter.Ne("info", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Exists("info.base_currency", true),
+					Builders<dynamic>.Filter.Ne("info.base_currency", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Exists("info.base_currency_desc", true),
+					Builders<dynamic>.Filter.Ne("info.base_currency_desc", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
+					Builders<dynamic>.Filter.Eq("info.base_currency_desc", f.base_currency_desc)
 				);
 				orConds.Add(andCond);
 			}
 
 			var baseFilter = Builders<dynamic>.Filter.And(
 					Builders<dynamic>.Filter.Or(orConds),
-					Builders<dynamic>.Filter.Nin("symbol", excludedSymbols),
+					excludedSymbols.Length > 0
+						? Builders<dynamic>.Filter.Nin("symbol", excludedSymbols)
+						: Builders<dynamic>.Filter.Empty,
+					Builders<dynamic>.Filter.Exists("holders", true),
+					Builders<dynamic>.Filter.Ne("holders", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Exists("holders.addresses_active", true),
+					Builders<dynamic>.Filter.Type("holders.addresses_active", BsonType.Double),
+
 					Builders<dynamic>.Filter.Gt("holders.addresses_active", 0)
 			);
 
@@ -457,21 +603,49 @@ namespace Noodle.Api.Repositories
 			// ---- Filter cơ bản ----
 			var orConds = new List<FilterDefinition<dynamic>>
 		{
-				Builders<dynamic>.Filter.In("info.crypto_common_categories_tr", new[] { "Stablecoins" })
+				Builders<dynamic>.Filter.And(
+					Builders<dynamic>.Filter.Exists("info", true),
+					Builders<dynamic>.Filter.Ne("info", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Exists("info.crypto_common_categories_tr", true),
+					Builders<dynamic>.Filter.Ne("info.crypto_common_categories_tr", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Type(
+						"info.crypto_common_categories_tr",
+						BsonType.Array
+					),
+
+					Builders<dynamic>.Filter.AnyEq(
+						"info.crypto_common_categories_tr",
+						"Stablecoins"
+					)
+				)
 		};
 
 			foreach (var f in forceInclude.Where(f => f.base_currency != null && f.base_currency_desc != null))
 			{
 				var andCond = Builders<dynamic>.Filter.And(
-						Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
-						Builders<dynamic>.Filter.Eq("info.base_currency_desc", f.base_currency_desc)
+
+					Builders<dynamic>.Filter.Exists("info", true),
+					Builders<dynamic>.Filter.Ne("info", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Exists("info.base_currency", true),
+					Builders<dynamic>.Filter.Ne("info.base_currency", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Exists("info.base_currency_desc", true),
+					Builders<dynamic>.Filter.Ne("info.base_currency_desc", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
+					Builders<dynamic>.Filter.Eq("info.base_currency_desc", f.base_currency_desc)
 				);
 				orConds.Add(andCond);
 			}
 
 			var baseFilter = Builders<dynamic>.Filter.And(
 					Builders<dynamic>.Filter.Or(orConds),
-					Builders<dynamic>.Filter.Nin("symbol", excludedSymbols)
+					excludedSymbols.Length > 0
+					? Builders<dynamic>.Filter.Nin("symbol", excludedSymbols)
+					: Builders<dynamic>.Filter.Empty
 			);
 
 			// ---- Search (nếu có q) ----
@@ -480,8 +654,15 @@ namespace Noodle.Api.Repositories
 				var regex = new BsonRegularExpression(q.Trim(), "i");
 				var searchFilter = Builders<dynamic>.Filter.Or(
 						Builders<dynamic>.Filter.Regex("symbol", regex),
-						Builders<dynamic>.Filter.Regex("info.base_currency", regex),
-						Builders<dynamic>.Filter.Regex("info.base_currency_desc", regex)
+						Builders<dynamic>.Filter.And(
+						Builders<dynamic>.Filter.Exists("info.base_currency", true),
+						Builders<dynamic>.Filter.Regex("info.base_currency", regex)
+						),
+
+						Builders<dynamic>.Filter.And(
+							Builders<dynamic>.Filter.Exists("info.base_currency_desc", true),
+							Builders<dynamic>.Filter.Regex("info.base_currency_desc", regex)
+						)
 				);
 				baseFilter = Builders<dynamic>.Filter.And(baseFilter, searchFilter);
 			}
@@ -570,7 +751,10 @@ namespace Noodle.Api.Repositories
 			}
 
 			// ---- Lấy token docs từ v2-token ----
-			var tokenFilter = Builders<dynamic>.Filter.In("base_currency", allowedBases);
+			var tokenFilter =
+			allowedBases.Count > 0
+				? Builders<dynamic>.Filter.In("base_currency", allowedBases)
+				: Builders<dynamic>.Filter.Empty;
 			var projectionToken = Builders<dynamic>.Projection
 					.Include("base_currency")
 					.Include("base_currency_desc")
@@ -678,35 +862,71 @@ namespace Noodle.Api.Repositories
 			var forceInclude = (StablecoinConstants.ForceInclude
 				?? Array.Empty<(string base_currency, string base_currency_desc)>())
 				.Where(f => !string.IsNullOrEmpty(f.base_currency)
-						&& !string.IsNullOrEmpty(f.base_currency_desc))
+						 && !string.IsNullOrEmpty(f.base_currency_desc))
 				.ToArray();
 
-			// ---- Các điều kiện Stablecoin (giống FindStablecoinsAsync) ----
+			var orConds = new List<FilterDefinition<dynamic>>();
 
-			var orConds = new List<FilterDefinition<dynamic>>()
-	{
-        // Trong categories có chữ "Stablecoins"
-        Builders<dynamic>.Filter.AnyEq("info.crypto_common_categories_tr", "Stablecoins")
-	};
+			// SAFE Stablecoins category filter
+			var stablecoinCategoryFilter =
+				Builders<dynamic>.Filter.And(
+					Builders<dynamic>.Filter.Exists("info", true),
+					Builders<dynamic>.Filter.Ne("info", BsonNull.Value),
 
-			// Thêm danh sách force include
-			foreach (var f in forceInclude.Where(f => f.base_currency != null && f.base_currency_desc != null))
-			{
-				var andCond = Builders<dynamic>.Filter.And(
-					Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
-					Builders<dynamic>.Filter.Eq("info.base_currency_desc", f.base_currency_desc)
+					Builders<dynamic>.Filter.Exists("info.crypto_common_categories_tr", true),
+					Builders<dynamic>.Filter.Ne("info.crypto_common_categories_tr", BsonNull.Value),
+
+					Builders<dynamic>.Filter.Type(
+						"info.crypto_common_categories_tr",
+						BsonType.Array
+					),
+
+					Builders<dynamic>.Filter.AnyEq(
+						"info.crypto_common_categories_tr",
+						"Stablecoins"
+					)
 				);
+
+			orConds.Add(stablecoinCategoryFilter);
+
+			// SAFE force include
+			foreach (var f in forceInclude)
+			{
+				var andCond =
+					Builders<dynamic>.Filter.And(
+						Builders<dynamic>.Filter.Exists("info", true),
+						Builders<dynamic>.Filter.Ne("info", BsonNull.Value),
+
+						Builders<dynamic>.Filter.Exists("info.base_currency", true),
+						Builders<dynamic>.Filter.Ne("info.base_currency", BsonNull.Value),
+
+						Builders<dynamic>.Filter.Exists("info.base_currency_desc", true),
+						Builders<dynamic>.Filter.Ne("info.base_currency_desc", BsonNull.Value),
+
+						Builders<dynamic>.Filter.Eq("info.base_currency", f.base_currency),
+						Builders<dynamic>.Filter.Eq("info.base_currency_desc", f.base_currency_desc)
+					);
 
 				orConds.Add(andCond);
 			}
 
-			// Base filter: phải thuộc Stablecoins & không nằm trong excluded symbols
-			var baseFilter = Builders<dynamic>.Filter.And(
-				Builders<dynamic>.Filter.Or(orConds),
-				Builders<dynamic>.Filter.Nin("symbol", excludedSymbols)
-			);
+			var categoryFilter =
+				orConds.Count > 0
+				? Builders<dynamic>.Filter.Or(orConds)
+				: Builders<dynamic>.Filter.Empty;
 
-			// ---- Count ----
+			var baseFilter =
+				Builders<dynamic>.Filter.And(
+					Builders<dynamic>.Filter.Exists("symbol", true),
+					Builders<dynamic>.Filter.Ne("symbol", BsonNull.Value),
+
+					categoryFilter,
+
+					excludedSymbols.Length > 0
+						? Builders<dynamic>.Filter.Nin("symbol", excludedSymbols)
+						: Builders<dynamic>.Filter.Empty
+				);
+
 			return await _collection.CountDocumentsAsync(baseFilter);
 		}
 		// ========== Helper ToDouble ==========
