@@ -7,19 +7,6 @@ using Noodle.Api.Helpers;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// builder.WebHost.ConfigureKestrel(options =>
-// {
-//     options.ListenAnyIP(5130); // HTTP
-//     options.ListenAnyIP(7170, listenOptions => listenOptions.UseHttps()); // HTTPS
-// });
-
-// 1️⃣ Load configurations đầy đủ (json + env variables)
-builder.Configuration
-    .SetBasePath(Directory.GetCurrentDirectory())
-    .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
-    .AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.json", optional: true)
-    .AddEnvironmentVariables();
-
 // 2️⃣ Bind DatabaseSettings (Mongo)
 builder.Services.Configure<DatabaseSettings>(
     builder.Configuration.GetSection("DatabaseSettings"));
@@ -61,6 +48,19 @@ builder.Services.AddScoped<IComparisonRepository, ComparisonRepository>();
 // Swagger
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+
+// builder.Services.AddSingleton<IMongoClient>(s =>
+// {
+//     var settings = s.GetRequiredService<IOptions<DatabaseSettings>>().Value;
+
+//     Console.WriteLine("Mongo ConnectionString from config: " + settings.ConnectionString);
+//     Console.WriteLine("Mongo DatabaseName from config: " + settings.DatabaseName);
+
+//     if (string.IsNullOrWhiteSpace(settings.ConnectionString))
+//         throw new Exception("Mongo ConnectionString is EMPTY");
+
+//     return new MongoClient(settings.ConnectionString);
+// });
 
 var app = builder.Build();
 
