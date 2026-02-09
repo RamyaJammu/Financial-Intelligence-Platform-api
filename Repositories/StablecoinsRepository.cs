@@ -530,7 +530,11 @@ namespace Noodle.Api.Repositories
 					Builders<dynamic>.Filter.Ne("holders", BsonNull.Value),
 
 					Builders<dynamic>.Filter.Exists("holders.addresses_active", true),
-					Builders<dynamic>.Filter.Type("holders.addresses_active", BsonType.Double),
+					Builders<dynamic>.Filter.Or(
+						Builders<dynamic>.Filter.Type("holders.addresses_active", BsonType.Int32),
+						Builders<dynamic>.Filter.Type("holders.addresses_active", BsonType.Int64),
+						Builders<dynamic>.Filter.Type("holders.addresses_active", BsonType.Double)
+					),
 
 					Builders<dynamic>.Filter.Gt("holders.addresses_active", 0)
 			);
